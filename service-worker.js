@@ -1,4 +1,4 @@
-const C = 'rugby-Manager-PRO-v1.8';
+const C = 'rugby-Manager-PRO-v1.9.0';
 
 const A = [
   './',

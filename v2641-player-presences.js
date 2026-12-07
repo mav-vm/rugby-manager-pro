@@ -1,25 +1,45 @@
 'use strict';
 
 (function(){
+  function realPlayedSeconds(player, match){
+    const matchEnd = (match?.setup?.minutesPerHalf || 40) * 60 * 2;
+    let total = 0;
+
+    (player?.intervals || []).forEach(interval => {
+      const start = Number(interval.in);
+      const end = interval.out == null
+        ? matchEnd
+        : Number(interval.out);
+
+      if(Number.isFinite(start) && Number.isFinite(end)){
+        total += Math.max(0, end - start);
+      }
+    });
+
+    return total;
+  }
+
   function realPlayerMinutes(player, match){
-    const savedMinutes = Number(player?.minutes);
-    if(Number.isFinite(savedMinutes) && savedMinutes > 0){
-      return savedMinutes;
+    const playedSeconds = realPlayedSeconds(player, match);
+
+    if(playedSeconds > 0){
+      return Math.round(playedSeconds / 60);
     }
 
-    const matchEnd = (match?.setup?.minutesPerHalf || 40) * 60 * 2;
-    const playedSeconds = (player?.intervals || []).reduce((total, interval) => {
-      const start = Number(interval.in);
-      const end = interval.out == null ? matchEnd : Number(interval.out);
+    // Retrocompatibilità con dati storici privi di intervalli.
+    const savedMinutes = Number(player?.minutes);
+    return Number.isFinite(savedMinutes) && savedMinutes > 0
+      ? savedMinutes
+      : 0;
+  }
 
-      if(!Number.isFinite(start) || !Number.isFinite(end)){
-        return total;
-      }
+  function hasPlayerPlayed(player, match){
+    if(realPlayedSeconds(player, match) > 0){
+      return true;
+    }
 
-      return total + Math.max(0, end - start);
-    }, 0);
-
-    return Math.round(playedSeconds / 60);
+    // Retrocompatibilità: considera giocato solo un vecchio minutaggio positivo.
+    return Number(player?.minutes) > 0;
   }
 
   function playerUsageKey(player){
@@ -52,8 +72,7 @@
 
         const minutes = realPlayerMinutes(player, match);
 
-        // Essere in lista gara non basta: la presenza conta solo con minuti giocati.
-        if(minutes > 0){
+        if(hasPlayerPlayed(player, match)){
           playersByKey[key].Presenze++;
         }
 
@@ -61,11 +80,10 @@
       });
     });
 
-    return Object.values(playersByKey).sort((a, b) => {
-      const surnameOrder = String(a.Cognome).localeCompare(String(b.Cognome), 'it');
-      return surnameOrder ||
-        String(a.Nome).localeCompare(String(b.Nome), 'it');
-    });
+    return Object.values(playersByKey).sort((a, b) =>
+      String(a.Cognome).localeCompare(String(b.Cognome), 'it') ||
+      String(a.Nome).localeCompare(String(b.Nome), 'it')
+    );
   }
 
   function renderPlayerUsageModal(){
@@ -85,15 +103,9 @@
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal player-usage-modal">
         <div class="modalbox">
-          <button
-            id="closePlayerUsage"
-            class="close"
-            aria-label="Chiudi">
-            ✕
-          </button>
-
+          <button id="closePlayerUsage" class="close" aria-label="Chiudi">✕</button>
           <h2>Presenze e minutaggi</h2>
-          <p>La presenza viene conteggiata solo se il giocatore è entrato in campo.</p>
+          <p>La presenza conta solo quando il giocatore accumula tempo positivo in campo.</p>
 
           <div class="player-usage-table-wrap">
             <table class="dashboard-table player-usage-table">
@@ -159,9 +171,7 @@
       originalShowDashboard();
 
       const dashboard = document.querySelector('#app');
-      if(!dashboard){
-        return;
-      }
+      if(!dashboard) return;
 
       const historyButton = [...dashboard.querySelectorAll('button')]
         .find(button => button.textContent.includes('Torna allo storico'));
@@ -185,18 +195,9 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .player-usage-modal .modalbox{
-      max-width:760px;
-    }
-
-    .player-usage-table-wrap{
-      overflow-x:auto;
-    }
-
-    .player-usage-table{
-      width:100%;
-      margin-top:12px;
-    }
+    .player-usage-modal .modalbox{ max-width:760px; }
+    .player-usage-table-wrap{ overflow-x:auto; }
+    .player-usage-table{ width:100%; margin-top:12px; }
   `;
   document.head.appendChild(style);
 })();
