@@ -1,4 +1,4 @@
-const C = 'rugby-Manager-PRO-v1.7';
+const C = 'rugby-Manager-PRO-v1.8';
 
 const A = [
   './',
@@ -43,6 +43,8 @@ const A = [
   './v2637-feedback.css',
   './v2639-r5.js',
   './v2639-r5.css',
+  './v2641-player-presences.js',
+  './v2640-roster-role-order.js',
   './v2640-motori-indipendenti.js',
   './license.js',
   './manifest.json',
