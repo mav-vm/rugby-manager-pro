@@ -104,3 +104,58 @@
 .dashboard-table tr:last-child td{
     border-bottom:none;
 }
+/* Statistiche principali della dashboard: compatte ma leggibili. */
+.dashboard-grid-compact{
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:12px;
+}
+
+.dashboard-grid-compact .dashboard-card{
+    min-width:0;
+    padding:16px 10px;
+    text-align:center;
+}
+
+.dashboard-grid-compact .dashboard-card .value{
+    font-size:clamp(1.45rem, 2.5vw, 2rem);
+    line-height:1.15;
+}
+
+.dashboard-grid-compact .dashboard-card .label{
+    margin-top:6px;
+    font-size:.88rem;
+    line-height:1.25;
+}
+
+.dashboard-grid-compact .dashboard-stat-difference{
+    background:#f8fafc;
+}
+
+.dashboard-grid-compact .dashboard-stat-difference .value.positive{
+    color:#15803d;
+}
+
+.dashboard-grid-compact .dashboard-stat-difference .value.negative{
+    color:#dc2626;
+}
+
+@media (max-width:900px){
+    .dashboard-grid-compact{
+        grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width:420px){
+    .dashboard-grid-compact{
+        gap:8px;
+    }
+
+    .dashboard-grid-compact .dashboard-card{
+        padding:13px 7px;
+    }
+
+    .dashboard-grid-compact .dashboard-card .label{
+        font-size:.8rem;
+    }
+}

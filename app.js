@@ -1,17 +1,15 @@
 const KEY='rugby-fir-v26';
 
-
-
-
-
 const INIT={setup:{date:'',category:'Under 18',home:'BRIXIA.',away:'Ospiti',venue:'CASA',minutesPerHalf:40,location:'',referee:'',coachHome:'',coachAway:''},homeRoster:[],awayRoster:[],matches:[],draft:null,fir:null};
 let S;try{S=Object.assign(structuredClone(INIT),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{S=structuredClone(INIT)}
 let page='setup',timer;const app=document.querySelector('#app');
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S)),uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'',esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,''),clock=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
+
 function toast(t){let x=document.querySelector('#toast');x.textContent=t;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),3000)}function go(p){page=p;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));render()}document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));function render(){clearInterval(timer);({setup,match,rosters,history}[page])()}
 function cat(v,f){if(/serie\s*(a1|a2|b|c)|senior/i.test(v))return'Seniores';let m=String(v).match(/(?:UNDER|U)\s*[- ]?(\d{1,2})/i);return m?'Under '+m[1]:f}function iso(v,f=''){let m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:f}
 function flags(raw){return[...String(raw).matchAll(/\((C|V|1L)\)/g)].map(x=>x[1])}function parseFir(t){t=t.replace(/\s+/g,' ');let gara=(t.match(/Alla Gara\s+(.+?)\s+del Campionato/i)||[])[1]||'',date=(t.match(/si gioca il\s+(\d{2}\/\d{2}\/\d{4})/i)||[])[1]||'',category=(t.match(/del Campionato\s+(.+?)\s+che si gioca/i)||[])[1]||'',society=(t.match(/Società\s+\d+\s+-\s+(.+?)\s+-\s+Sq/i)||[])[1]||S.setup.home,teams=gara.split(/\s*-\s*/).map(x=>x.trim()).filter(Boolean),clean=x=>norm(String(x).replace(/\.$/,'')),idx=teams.findIndex(x=>clean(x)===clean(society));if(idx<0)idx=teams.findIndex(x=>clean(x).includes(clean(society))||clean(society).includes(clean(x)));let block=t.slice(t.indexOf('N. Maglia'),t.indexOf('Sostituzioni')),bench=block.indexOf('Giocatori in panchina'),re=/([A-Z0-9/-]{1,8})\s+([A-Z0-9]{1,3})\s+([A-ZÀ-Ž' ]+,[A-ZÀ-Ž' ]+(?:\s+\((?:C|V|1L)\))*)\s+(\d{5,7})\s+(\d{2}\/\d{2}\/\d{4})\s+([A-Z0-9.]+)/g,m,players=[];while(m=re.exec(block)){let raw=m[3],fl=flags(raw),n=raw.replace(/\s*\((?:C|V|1L)\)/g,'').split(',');players.push({id:uid(),number:String(m[1]??'').trim().toUpperCase(),role:m[2],surname:n[0].trim(),name:n.slice(1).join(',').trim(),birth:m[5],firCard:m[4],flags:fl,status:m.index>bench?'BENCH':'FIELD'})}return{gara,date,category,home:society,away:teams.find((x,i)=>i!==idx)||'',venue:idx===1?'TRASFERTA':'CASA',players}}
 async function pdfText(file){let pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,t='';for(let i=1;i<=pdf.numPages;i++)t+=' '+(await(await pdf.getPage(i)).getTextContent()).items.map(x=>x.str).join(' ');return t}
+
 function setup(){let s=S.setup;app.innerHTML=`<h1>Preparazione partita</h1><section class="card"><h2>1. Lista gara BRIXIA</h2><label class="btn">Importa PDF FIR<input id="homePdf" type="file" accept="application/pdf" hidden></label><span class="status ${S.homeRoster.length?'ok':''}">${S.homeRoster.length?`✓ ${S.homeRoster.length} giocatori`:'Non importata'}</span></section><section class="card grid"><label>Data<input id="date" type="date" value="${esc(s.date)}"></label><label>Categoria<select id="category">${['Seniores','Under 18','Under 16','Under 14'].map(x=>`<option ${x===s.category?'selected':''}>${x}</option>`).join('')}</select></label><label>Squadra mia<input id="home" value="${esc(s.home)}"></label><label>Sede<select id="venue"><option ${s.venue==='CASA'?'selected':''}>CASA</option><option ${s.venue==='TRASFERTA'?'selected':''}>TRASFERTA</option></select></label><label>Squadra avversaria<input id="away" value="${esc(s.away)}"></label><label>Minuti per tempo<input id="half" type="number" min="1" value="${s.minutesPerHalf}"></label></section><section class="card"><h2>2. Lista squadra avversaria</h2><div class="actions"><label class="btn">Fotografa<input id="awayPhoto" type="file" accept="image/*" capture="environment" hidden></label><label class="btn">Importa immagine<input id="awayImage" type="file" accept="image/*" hidden></label><label class="btn">Importa PDF<input id="awayPdf" type="file" accept="application/pdf" hidden></label><button id="manualAway" class="outline">Inserimento manuale</button></div><span class="status ${S.awayRoster.length?'ok':''}">${S.awayRoster.length?`✓ ${S.awayRoster.length} giocatori`:'Facoltativa, non importata'}</span><p class="help">Per gli avversari vengono conservati solo numero, cognome, nome, data di nascita e titolare/panchina.</p></section><button id="start" class="btn full">Apri tabellone</button>`;document.querySelector('#homePdf').onchange=importHomePdf;document.querySelector('#awayPdf').onchange=importAwayPdf;document.querySelector('#awayPhoto').onchange=ocrAway;document.querySelector('#awayImage').onchange=ocrAway;document.querySelector('#manualAway').onclick=()=>editAway([]);['date','category','home','away','venue'].forEach(k=>document.querySelector('#'+k).onchange=e=>{S.setup[k]=e.target.value;save()});document.querySelector('#half').onchange=e=>{S.setup.minutesPerHalf=+e.target.value||40;save()};document.querySelector('#start').onclick=()=>{startMatch();go('match')}}
 async function importHomePdf(e){let f=e.target.files[0];if(!f)return;try{let r=parseFir(await pdfText(f));S.fir=r;S.homeRoster=r.players;S.setup={...S.setup,date:iso(r.date,S.setup.date),category:cat(r.category,S.setup.category),home:r.home,away:r.away,venue:r.venue};save();setup();toast(`${r.players.length} giocatori BRIXIA importati`)}catch(x){console.error(x);toast('PDF FIR non riconosciuto')}}async function importAwayPdf(e){let f=e.target.files[0];if(!f)return;try{let r=parseFir(await pdfText(f));editAway(r.players.map(p=>({...p,firCard:undefined,flags:[]})))}catch(x){toast('PDF avversario non riconosciuto')}}
 async function ocrAway(e){let f=e.target.files[0];if(!f)return;toast('Riconoscimento immagine in corso…');try{let r=await Tesseract.recognize(f,'ita'),lines=r.data.text.split(/\n/),players=[];for(let line of lines){let m=line.match(/^\s*(\d{1,2})\s+([A-ZÀ-Ž' -]{2,})(?:,|\s{2,})([A-ZÀ-Ž' -]+)?\s*(\d{2}\/\d{2}\/\d{4})?/i);if(m)players.push({id:uid(),number:String(m[1]??'').trim().toUpperCase(),surname:(m[2]||'').trim(),name:(m[3]||'').trim(),birth:m[4]||'',status:'BENCH',flags:[]})}editAway(players)}catch(x){console.error(x);toast('OCR non riuscito: usa inserimento manuale')}}
@@ -30,52 +28,47 @@ function rosters(){let block=(title,list)=>`<section class="card"><h2>${title} <
 function official(m){return m.setup.venue==='TRASFERTA'?{home:m.setup.away,away:m.setup.home,hs:m.score.away,as:m.score.home}:{home:m.setup.home,away:m.setup.away,hs:m.score.home,as:m.score.away}}
 
 function history(){
-
   const lic =
     window.RMMLicense?.get?.() ||
     { type:'FREE' };
 
   const licType = lic.type || 'FREE';
 
- 
-
   app.innerHTML = `
-
     <style>
+      .license-switch{
+        display:flex;
+        align-items:center;
+        gap:6px;
+        padding:4px 8px;
+        border-radius:999px;
+        background:#fff;
+        border:1px solid #d9d9d9;
+        cursor:pointer;
+        user-select:none;
+        font-size:.85rem;
+        font-weight:700;
+        white-space:nowrap;
+      }
 
-      	.license-switch{
-				  display:flex;
-				  align-items:center;
-				  gap:6px;
-				  padding:4px 8px;
-				  border-radius:999px;
-				  background:#fff;
-				  border:1px solid #d9d9d9;
-				  cursor:pointer;
-				  user-select:none;
-				  font-size:.85rem;
-				  font-weight:700;
-				  white-space:nowrap;
-				}
+      .license-switch:hover{
+        background:#fafafa;
+      }
 
-				.license-switch:hover{
-				  background:#fafafa;
-				}
+      .license-switch .tier{
+        padding:4px 8px;
+        border-radius:999px;
+        color:#6b7280;
+      }
 
-				.license-switch .tier{
-				  padding:4px 8px;
-				  border-radius:999px;
-				  color:#6b7280;
-				}
+      .license-switch .tier.active{
+        background:#d6a84f;
+        color:#fff;
+      }
 
-				.license-switch .tier.active{
-				  background:#d6a84f;
-				  color:#fff;
-				}
-
-				.license-switch .sep{
-				  color:#c0c0c0;
-				}
+      .license-switch .sep{
+        color:#c0c0c0;
+      }
 
       .pro-banner{
         margin:12px 0 16px;
@@ -92,58 +85,33 @@ function history(){
         display:block;
         margin-bottom:4px;
       }
-
     </style>
 
     <div class="head">
-
       <h1>Storico</h1>
 
       <div class="actions">
-      	<button id="dashboardBtn" class="btn">
-  				Dashboard
-				</button>
+        <button id="dashboardBtn" class="btn">Dashboard</button>
 
         <button id="exportAll" class="btn">
           Esporta statistiche
         </button>
 
-      <div
-				id="licenseBtn"
-				class="license-switch">
+        <div id="licenseBtn" class="license-switch">
+          <span class="tier ${licType==='FREE' ? 'active' : ''}">🔓 FREE</span>
+          <span class="sep">|</span>
+          <span class="tier ${licType==='PRO' ? 'active' : ''}">🔑 PRO</span>
+          <span class="sep">|</span>
+          <span class="tier ${licType==='SOCIETA' ? 'active' : ''}">🏢 SOCIETA</span>
+        </div>
 
-				<span class="tier ${licType==='FREE' ? 'active' : ''}">
-  				🔓 FREE
-				</span>
-
-				<span class="sep">|</span>
-
-				<span class="tier ${licType==='PRO' ? 'active' : ''}">
-  				🔑 PRO
-				</span>
-
-				<span class="sep">|</span>
-
-				<span class="tier ${licType==='SOCIETA' ? 'active' : ''}">
-  				🏢 SOCIETA
-				</span>
-
-			</div>
-
-        <button
-          id="deleteAll"
-          class="danger">
-          Cancella tutto
-        </button>
-
+        <button id="deleteAll" class="danger">Cancella tutto</button>
       </div>
-
     </div>
 
     ${
       licType === 'FREE'
-      ?
-      `
+      ? `
         <div class="pro-banner">
           <strong>🔒 Funzione PRO disponibile</strong>
           Attiva una licenza PRO per esportare statistiche Excel,
@@ -151,22 +119,16 @@ function history(){
           alle future dashboard avanzate.
         </div>
       `
-      :
-      ''
+      : ''
     }
 
     ${
       S.matches.map(m=>{
-
         const o = official(m);
 
         return `
-          <button
-            class="card hist"
-            data-match="${m.id}">
-
+          <button class="card hist" data-match="${m.id}">
             <span>
-
               <b>
                 ${esc(o.home)}
                 ${o.hs} - ${o.as}
@@ -178,120 +140,98 @@ function history(){
                 ·
                 ${esc(m.setup.category)}
               </small>
-
             </span>
 
             <span class="count">
-
               ${m.events.length}
-
-              <small>
-                eventi
-              </small>
-
+              <small>eventi</small>
             </span>
-
           </button>
         `;
-
       }).join('')
       ||
       '<section class="card">Nessuna partita salvata.</section>'
     }
-
   `;
 
   document
     .querySelectorAll('[data-match]')
-    .forEach(
-      b => b.onclick =
-        () => matchDetail(b.dataset.match)
-    );
+    .forEach(b => b.onclick = () => matchDetail(b.dataset.match));
 
-  document
-    .querySelector('#licenseBtn')
-    .onclick =
-      () => RMMLicense.show();
-      
-  document
-  	.querySelector('#dashboardBtn')
-  	.onclick =
-    	() => showDashboard();  
+  document.querySelector('#licenseBtn').onclick =
+    () => RMMLicense.show();
 
-  document
-    .querySelector('#exportAll')
-    .onclick = () => {
+  document.querySelector('#dashboardBtn').onclick =
+    () => showDashboard();
 
-      const lic =
-        RMMLicense.get();
+  document.querySelector('#exportAll').onclick = () => {
+    if(!RMMLicense.isPro()){
+      RMMLicense.showUpgrade('Esportazione statistiche');
+      return;
+    }
 
-      if (
-    			!RMMLicense.isPro()
-			) {
-    			RMMLicense.showUpgrade(
-        	'Esportazione statistiche'
-    	);
-    	return;
-			}
+    exportAllStats();
+  };
 
-      exportAllStats();
-
-    };
-
-  document
-    .querySelector('#deleteAll')
-    .onclick = () => {
-
-      if(
-        confirm(
-          'Cancellare tutto lo storico?'
-        )
-        &&
-        confirm(
-          'Conferma definitiva?'
-        )
-      ){
-
-        S.matches = [];
-
-        save();
-
-        history();
-
-      }
-
-    };
-
+  document.querySelector('#deleteAll').onclick = () => {
+    if(
+      confirm('Cancellare tutto lo storico?') &&
+      confirm('Conferma definitiva?')
+    ){
+      S.matches = [];
+      save();
+      history();
+    }
+  };
 }
+
 function matchDetail(id){
-	let m=S.matches.find(x=>x.id===id),o=official(m);document.body.insertAdjacentHTML('beforeend',`<div class="modal"><div class="modalbox"><button id="closeDetail" class="close">✕</button><h2>${esc(o.home)} ${o.hs} - ${o.as} ${esc(o.away)}</h2><div class="tabs"><button data-tab="events">Eventi</button><button data-tab="lineups">Formazioni</button><button data-tab="report">Tabellino</button></div><div id="detailBody"></div><div class="actions"><button id="txt" class="btn">Esporta TXT</button><button id="xlsx" class="outline">Excel partita</button></div></div></div>`);let modal=document.querySelector('.modal');document.querySelector('#closeDetail').onclick=()=>modal.remove();let body=document.querySelector('#detailBody');function tab(t){if(t==='events')body.innerHTML=m.events.map(eventHtml).join('');if(t==='lineups')body.innerHTML=lineupHtml(m);if(t==='report')body.innerHTML=`<pre class="report">${esc(generateReport(m))}</pre>`}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));document.querySelector('#txt').onclick=()=>downloadText(reportFileName(m),generateReport(m));
-	document.querySelector('#xlsx').onclick =
-() => {
+  let m=S.matches.find(x=>x.id===id),o=official(m);
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal"><div class="modalbox"><button id="closeDetail" class="close">✕</button><h2>${esc(o.home)} ${o.hs} - ${o.as} ${esc(o.away)}</h2><div class="tabs"><button data-tab="events">Eventi</button><button data-tab="lineups">Formazioni</button><button data-tab="report">Tabellino</button></div><div id="detailBody"></div><div class="actions"><button id="txt" class="btn">Esporta TXT</button><button id="xlsx" class="outline">Excel partita</button></div></div></div>`);
+  let modal=document.querySelector('.modal');
+  document.querySelector('#closeDetail').onclick=()=>modal.remove();
+  let body=document.querySelector('#detailBody');
 
-    if (
-        !RMMLicense.isPro()
-    ) {
+  function tab(t){
+    if(t==='events')body.innerHTML=m.events.map(eventHtml).join('');
+    if(t==='lineups')body.innerHTML=lineupHtml(m);
+    if(t==='report')body.innerHTML=`<pre class="report">${esc(generateReport(m))}</pre>`;
+  }
 
-        RMMLicense.showUpgrade(
-            'Esportazione Excel partita'
-        );
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+  document.querySelector('#txt').onclick=()=>downloadText(reportFileName(m),generateReport(m));
 
-        return;
+  document.querySelector('#xlsx').onclick=()=>{
+    if(!RMMLicense.isPro()){
+      RMMLicense.showUpgrade('Esportazione Excel partita');
+      return;
     }
 
     exportMatchExcel(m);
-};;tab('events')
-	
-	
-	}
-	
-function lineupHtml(m){let part=(title,r)=>`<h3>${esc(title)}</h3>${r.map(p=>`<div class="roster-row"><b>#${p.number??'-'} ${esc(displayName(p,r))}</b><small>${p.status}${p.flags?.length?' · '+p.flags.join('/') :''}</small></div>`).join('')}`;return part(m.setup.home,m.homePlayers)+part(m.setup.away,m.awayPlayers)}function fmtDate(v){if(!v)return'';let [y,m,d]=v.split('-');return`${d}/${m}/${y}`}function reportName(p,r){return displayName(p,r)}function formationText(m,side){let r=side==='home'?m.homePlayers:m.awayPlayers,initial=r.filter(p=>p.intervals?.some(i=>i.in===0)).sort((a,b)=>(a.firOrder??999)-(b.firOrder??999));return initial.map(p=>{let changes=m.events.filter(x=>['Cambio','Cambio temporaneo'].includes(x.type)&&x.side===side&&x.outId===p.id).slice().reverse();return reportName(p,r)+(changes.length?' ('+changes.map(x=>`${x.time.label} ${reportName(r.find(q=>q.id===x.inId),r)}`).join(', ')+')':'')}).join('; ')}
-function markers(m){let ev=m.events.slice().reverse().filter(x=>['Meta','Trasformazione','Punizione','Drop'].includes(x.type)&&x.outcome!=='SBAGLIATO');return ev.map(x=>`${x.time.label} ${x.type==='Meta'?'m.':x.type==='Trasformazione'?'tr.':x.type==='Punizione'?'cp':'drop'} ${x.player||x.team}`).join(', ')}function notes(m){let xs=[];let yellow=m.events.filter(x=>x.type==='Giallo').slice().reverse();if(yellow.length)xs.push('gialli a '+yellow.map(x=>`${x.player||x.team} (${x.time.label})`).join(', '));let red=m.events.filter(x=>x.type==='Rosso').slice().reverse();if(red.length)xs.push('rossi a '+red.map(x=>`${x.player||x.team} (${x.time.label})`).join(', '));if(m.noContest)xs.push(`mischie no contest dal ${m.noContest.start.label}${m.noContest.end?' al '+m.noContest.end.label:' fino al termine'}`);let temps=m.temporary||[];if(temps.length)xs.push('sostituzioni temporanee: '+temps.map(x=>`${x.outName} → ${x.inName} (${x.start.label}${x.end?' - '+x.end.label:''})`).join('; '));return xs.length?'Note: '+xs.join('. ')+'.':''}
-function generateReport(m){let o=official(m),half=m.halfTime?` (${m.setup.venue==='TRASFERTA'?m.halfTime.away+'-'+m.halfTime.home:m.halfTime.home+'-'+m.halfTime.away})`:'';return`TABELLINO\n${m.editorial?.location||''}${m.editorial?.location?' – ':''}${fmtDate(m.setup.date)}\n${o.home.toUpperCase()} - ${o.away.toUpperCase()} ${o.hs}-${o.as}${half}\n${m.setup.home.toUpperCase()}: ${formationText(m,'home')}. All. ${m.editorial?.coachHome||''}.\n${m.setup.away.toUpperCase()}: ${formationText(m,'away')}. All. ${m.editorial?.coachAway||''}.\nArbitro: ${m.editorial?.referee||''}\nMarcatori: ${markers(m)}.\n${notes(m)}`}
-function reportFileName(m){let o=official(m),safe=x=>String(x).replace(/[^a-z0-9]+/gi,'_');return`${m.setup.date}_${safe(o.home)}_${safe(o.away)}_tabellino.txt`}function downloadText(name,text){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
-function exportMatchExcel(m){let wb=XLSX.utils.book_new(),o=official(m);XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Data:m.setup.date,Categoria:m.setup.category,'Squadra casa':o.home,'Squadra trasferta':o.away,'Punti casa':o.hs,'Punti trasferta':o.as}]),'Partita');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(eventRows([m])),'Eventi');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(presenceRows([m])),'Presenze BRIXIA');XLSX.writeFile(wb,`Partita_${m.setup.date}.xlsx`)}function matchRows(ms){return ms.map(m=>{let o=official(m);return{ID:m.id,Data:m.setup.date,Categoria:m.setup.category,Casa:o.home,Trasferta:o.away,PuntiCasa:o.hs,PuntiTrasferta:o.as,ParzialeCasa:m.halfTime?(m.setup.venue==='TRASFERTA'?m.halfTime.away:m.halfTime.home):'',ParzialeTrasferta:m.halfTime?(m.setup.venue==='TRASFERTA'?m.halfTime.home:m.halfTime.away):''}})}function eventRows(ms){return ms.flatMap(m=>m.events.slice().reverse().map(x=>({IDPartita:m.id,Data:m.setup.date,Tempo:x.time.period,Minuto:x.time.minute,Squadra:x.team,Giocatore:x.player||'',Evento:x.type,Esito:x.outcome||'',Punti:x.points||0})))}function presenceRows(ms){return ms.flatMap(m=>m.homePlayers.map(p=>({IDPartita:m.id,Data:m.setup.date,Squadra:m.setup.home,TesseraFIR:p.firCard||'',Numero:p.number,Cognome:p.surname,Nome:p.name,Nascita:p.birth,Titolare:p.intervals?.some(i=>i.in===0)?'SI':'NO',MinutiGiocati:p.minutes||0})))}function changeRows(ms){return ms.flatMap(m=>m.events.filter(x=>x.type.includes('Cambio')||x.type==='Fine temporanea').map(x=>({IDPartita:m.id,Data:m.setup.date,Squadra:x.team,Tempo:x.time.period,Minuto:x.time.minute,Dettaglio:x.detail,Tipo:x.type})))}function disciplineRows(ms){return ms.flatMap(m=>m.events.filter(x=>['Giallo','Rosso'].includes(x.type)).map(x=>({IDPartita:m.id,Data:m.setup.date,Squadra:x.team,Giocatore:x.player,Cartellino:x.type,Tempo:x.time.period,Minuto:x.time.minute})))}function playerStats(ms){let map={};for(let r of presenceRows(ms)){let k=r.TesseraFIR||`${r.Cognome}|${r.Nome}`,x=map[k]??={TesseraFIR:r.TesseraFIR,Cognome:r.Cognome,Nome:r.Nome,Presenze:0,Titolare:0,Minuti:0,Mete:0,TrasformazioniTentate:0,TrasformazioniRiuscite:0,PunizioniTentate:0,PunizioniRiuscite:0,DropTentati:0,DropRiusciti:0,Punti:0,Gialli:0,Rossi:0};x.Presenze++;x.Titolare+=r.Titolare==='SI';x.Minuti+=r.MinutiGiocati;map[k]=x}for(let m of ms)for(let e of m.events.filter(x=>x.side==='home'&&x.playerId)){let p=m.homePlayers.find(x=>x.id===e.playerId);if(!p)continue;let k=p.firCard||`${p.surname}|${p.name}`,x=map[k];if(!x)continue;if(e.type==='Meta')x.Mete++;if(e.type==='Trasformazione'){x.TrasformazioniTentate++;x.TrasformazioniRiuscite+=e.outcome==='RIUSCITO'}if(e.type==='Punizione'){x.PunizioniTentate++;x.PunizioniRiuscite+=e.outcome==='RIUSCITO'}if(e.type==='Drop'){x.DropTentati++;x.DropRiusciti+=e.outcome==='RIUSCITO'}if(e.type==='Giallo')x.Gialli++;if(e.type==='Rosso')x.Rossi++;x.Punti+=e.points||0}return Object.values(map)}function exportAllStats(){if(!S.matches.length)return toast('Nessuna partita');let wb=XLSX.utils.book_new(),add=(name,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),name);add('Partite',matchRows(S.matches));add('Eventi',eventRows(S.matches));add('Presenze BRIXIA',presenceRows(S.matches));add('Statistiche giocatori',playerStats(S.matches));add('Cambi',changeRows(S.matches));add('Disciplina',disciplineRows(S.matches));XLSX.writeFile(wb,'Rugby_Manager_Statistiche.xlsx')}
-function showDashboard(){
+  };
 
+  tab('events');
+}
+
+function lineupHtml(m){let part=(title,r)=>`<h3>${esc(title)}</h3>${r.map(p=>`<div class="roster-row"><b>#${p.number??'-'} ${esc(displayName(p,r))}</b><small>${p.status}${p.flags?.length?' · '+p.flags.join('/') :''}</small></div>`).join('')}`;return part(m.setup.home,m.homePlayers)+part(m.setup.away,m.awayPlayers)}
+function fmtDate(v){if(!v)return'';let [y,m,d]=v.split('-');return`${d}/${m}/${y}`}
+function reportName(p,r){return displayName(p,r)}
+function formationText(m,side){let r=side==='home'?m.homePlayers:m.awayPlayers,initial=r.filter(p=>p.intervals?.some(i=>i.in===0)).sort((a,b)=>(a.firOrder??999)-(b.firOrder??999));return initial.map(p=>{let changes=m.events.filter(x=>['Cambio','Cambio temporaneo'].includes(x.type)&&x.side===side&&x.outId===p.id).slice().reverse();return reportName(p,r)+(changes.length?' ('+changes.map(x=>`${x.time.label} ${reportName(r.find(q=>q.id===x.inId),r)}`).join(', ')+')':'')}).join('; ')}
+function markers(m){let ev=m.events.slice().reverse().filter(x=>['Meta','Trasformazione','Punizione','Drop'].includes(x.type)&&x.outcome!=='SBAGLIATO');return ev.map(x=>`${x.time.label} ${x.type==='Meta'?'m.':x.type==='Trasformazione'?'tr.':x.type==='Punizione'?'cp':'drop'} ${x.player||x.team}`).join(', ')}
+function notes(m){let xs=[];let yellow=m.events.filter(x=>x.type==='Giallo').slice().reverse();if(yellow.length)xs.push('gialli a '+yellow.map(x=>`${x.player||x.team} (${x.time.label})`).join(', '));let red=m.events.filter(x=>x.type==='Rosso').slice().reverse();if(red.length)xs.push('rossi a '+red.map(x=>`${x.player||x.team} (${x.time.label})`).join(', '));if(m.noContest)xs.push(`mischie no contest dal ${m.noContest.start.label}${m.noContest.end?' al '+m.noContest.end.label:' fino al termine'}`);let temps=m.temporary||[];if(temps.length)xs.push('sostituzioni temporanee: '+temps.map(x=>`${x.outName} → ${x.inName} (${x.start.label}${x.end?' - '+x.end.label:''})`).join('; '));return xs.length?'Note: '+xs.join('. ')+'.':''}
+function generateReport(m){let o=official(m),half=m.halfTime?` (${m.setup.venue==='TRASFERTA'?m.halfTime.away+'-'+m.halfTime.home:m.halfTime.home+'-'+m.halfTime.away})`:'';return`TABELLINO\n${m.editorial?.location||''}${m.editorial?.location?' – ':''}${fmtDate(m.setup.date)}\n${o.home.toUpperCase()} - ${o.away.toUpperCase()} ${o.hs}-${o.as}${half}\n${m.setup.home.toUpperCase()}: ${formationText(m,'home')}. All. ${m.editorial?.coachHome||''}.\n${m.setup.away.toUpperCase()}: ${formationText(m,'away')}. All. ${m.editorial?.coachAway||''}.\nArbitro: ${m.editorial?.referee||''}\nMarcatori: ${markers(m)}.\n${notes(m)}`}
+function reportFileName(m){let o=official(m),safe=x=>String(x).replace(/[^a-z0-9]+/gi,'_');return`${m.setup.date}_${safe(o.home)}_${safe(o.away)}_tabellino.txt`}
+function downloadText(name,text){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+function exportMatchExcel(m){let wb=XLSX.utils.book_new(),o=official(m);XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{Data:m.setup.date,Categoria:m.setup.category,'Squadra casa':o.home,'Squadra trasferta':o.away,'Punti casa':o.hs,'Punti trasferta':o.as}]),'Partita');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(eventRows([m])),'Eventi');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(presenceRows([m])),'Presenze BRIXIA');XLSX.writeFile(wb,`Partita_${m.setup.date}.xlsx`)}
+function matchRows(ms){return ms.map(m=>{let o=official(m);return{ID:m.id,Data:m.setup.date,Categoria:m.setup.category,Casa:o.home,Trasferta:o.away,PuntiCasa:o.hs,PuntiTrasferta:o.as,ParzialeCasa:m.halfTime?(m.setup.venue==='TRASFERTA'?m.halfTime.away:m.halfTime.home):'',ParzialeTrasferta:m.halfTime?(m.setup.venue==='TRASFERTA'?m.halfTime.home:m.halfTime.away):''}})}
+function eventRows(ms){return ms.flatMap(m=>m.events.slice().reverse().map(x=>({IDPartita:m.id,Data:m.setup.date,Tempo:x.time.period,Minuto:x.time.minute,Squadra:x.team,Giocatore:x.player||'',Evento:x.type,Esito:x.outcome||'',Punti:x.points||0})))}
+function presenceRows(ms){return ms.flatMap(m=>m.homePlayers.map(p=>({IDPartita:m.id,Data:m.setup.date,Squadra:m.setup.home,TesseraFIR:p.firCard||'',Numero:p.number,Cognome:p.surname,Nome:p.name,Nascita:p.birth,Titolare:p.intervals?.some(i=>i.in===0)?'SI':'NO',MinutiGiocati:p.minutes||0})))}
+function changeRows(ms){return ms.flatMap(m=>m.events.filter(x=>x.type.includes('Cambio')||x.type==='Fine temporanea').map(x=>({IDPartita:m.id,Data:m.setup.date,Squadra:x.team,Tempo:x.time.period,Minuto:x.time.minute,Dettaglio:x.detail,Tipo:x.type})))}
+function disciplineRows(ms){return ms.flatMap(m=>m.events.filter(x=>['Giallo','Rosso'].includes(x.type)).map(x=>({IDPartita:m.id,Data:m.setup.date,Squadra:x.team,Giocatore:x.player,Cartellino:x.type,Tempo:x.time.period,Minuto:x.time.minute})))}
+function playerStats(ms){let map={};for(let r of presenceRows(ms)){let k=r.TesseraFIR||`${r.Cognome}|${r.Nome}`,x=map[k]??={TesseraFIR:r.TesseraFIR,Cognome:r.Cognome,Nome:r.Nome,Presenze:0,Titolare:0,Minuti:0,Mete:0,TrasformazioniTentate:0,TrasformazioniRiuscite:0,PunizioniTentate:0,PunizioniRiuscite:0,DropTentati:0,DropRiusciti:0,Punti:0,Gialli:0,Rossi:0};x.Presenze++;x.Titolare+=r.Titolare==='SI';x.Minuti+=r.MinutiGiocati;map[k]=x}for(let m of ms)for(let e of m.events.filter(x=>x.side==='home'&&x.playerId)){let p=m.homePlayers.find(x=>x.id===e.playerId);if(!p)continue;let k=p.firCard||`${p.surname}|${p.name}`,x=map[k];if(!x)continue;if(e.type==='Meta')x.Mete++;if(e.type==='Trasformazione'){x.TrasformazioniTentate++;x.TrasformazioniRiuscite+=e.outcome==='RIUSCITO'}if(e.type==='Punizione'){x.PunizioniTentate++;x.PunizioniRiuscite+=e.outcome==='RIUSCITO'}if(e.type==='Drop'){x.DropTentati++;x.DropRiusciti+=e.outcome==='RIUSCITO'}if(e.type==='Giallo')x.Gialli++;if(e.type==='Rosso')x.Rossi++;x.Punti+=e.points||0}return Object.values(map)}
+function exportAllStats(){if(!S.matches.length)return toast('Nessuna partita');let wb=XLSX.utils.book_new(),add=(name,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),name);add('Partite',matchRows(S.matches));add('Eventi',eventRows(S.matches));add('Presenze BRIXIA',presenceRows(S.matches));add('Statistiche giocatori',playerStats(S.matches));add('Cambi',changeRows(S.matches));add('Disciplina',disciplineRows(S.matches));XLSX.writeFile(wb,'Rugby_Manager_Statistiche.xlsx')}
+
+function showDashboard(){
     if(!RMMLicense.isPro()){
         RMMLicense.showUpgrade('Dashboard PRO');
         return;
@@ -302,9 +242,8 @@ function showDashboard(){
     app.innerHTML = `
         <h1>📊 Dashboard PRO</h1>
 
-        <section class="card">
-            <div class="dashboard-grid">
-
+        <section class="card dashboard-stats-card">
+            <div class="dashboard-grid dashboard-grid-compact">
                 <div class="dashboard-card">
                     <div class="value">${stats.matches}</div>
                     <div class="label">Partite</div>
@@ -316,15 +255,38 @@ function showDashboard(){
                 </div>
 
                 <div class="dashboard-card">
-                    <div class="value">${stats.tries}</div>
-                    <div class="label">Mete</div>
+                    <div class="value">${stats.pointsScored}</div>
+                    <div class="label">Punti segnati</div>
                 </div>
 
                 <div class="dashboard-card">
-                    <div class="value">${stats.points}</div>
-                    <div class="label">Punti</div>
+                    <div class="value">${stats.pointsConceded}</div>
+                    <div class="label">Punti subiti</div>
                 </div>
 
+                <div class="dashboard-card dashboard-stat-difference">
+                    <div class="value ${stats.pointsDifference >= 0 ? 'positive' : 'negative'}">
+                        ${stats.pointsDifference > 0 ? '+' : ''}${stats.pointsDifference}
+                    </div>
+                    <div class="label">Differenza punti</div>
+                </div>
+
+                <div class="dashboard-card">
+                    <div class="value">${stats.triesScored}</div>
+                    <div class="label">Mete segnate</div>
+                </div>
+
+                <div class="dashboard-card">
+                    <div class="value">${stats.triesConceded}</div>
+                    <div class="label">Mete subite</div>
+                </div>
+
+                <div class="dashboard-card dashboard-stat-difference">
+                    <div class="value ${stats.triesDifference >= 0 ? 'positive' : 'negative'}">
+                        ${stats.triesDifference > 0 ? '+' : ''}${stats.triesDifference}
+                    </div>
+                    <div class="label">Differenza mete</div>
+                </div>
             </div>
         </section>
 
@@ -335,11 +297,9 @@ function showDashboard(){
 
         <section class="card">
             <h2>Riepilogo</h2>
-
             <p>Vittorie: ${stats.wins}</p>
             <p>Pareggi: ${stats.draws}</p>
             <p>Sconfitte: ${stats.losses}</p>
-
             <p><strong>% Vittorie: ${stats.winRate}%</strong></p>
         </section>
 
@@ -364,105 +324,78 @@ function showDashboard(){
         </section>
 
         <section class="card">
-            <button
-                class="btn full"
-                onclick="history()">
-
+            <button class="btn full" onclick="history()">
                 Torna allo storico
-
             </button>
         </section>
     `;
 }
 
-
-
-
+/*
+ * Calcola i risultati aggregati della squadra nello storico.
+ * Nell'app BRIXIA è memorizzata sempre sul lato "home".
+ */
 function calculateDashboardStats(){
-
-    let matches = S.matches.length;
+    const matches = S.matches || [];
 
     let wins = 0;
     let losses = 0;
     let draws = 0;
+    let triesScored = 0;
+    let triesConceded = 0;
+    let pointsScored = 0;
+    let pointsConceded = 0;
 
-    let tries = 0;
-    let points = 0;
+    matches.forEach(match => {
+        const scored = Number(match.score?.home) || 0;
+        const conceded = Number(match.score?.away) || 0;
 
-    S.matches.forEach(m => {
+        pointsScored += scored;
+        pointsConceded += conceded;
 
-        const home =
-            m.score.home || 0;
-
-        const away =
-            m.score.away || 0;
-
-        points += home;
-
-        if(home > away) wins++;
-        else if(home < away) losses++;
+        if(scored > conceded) wins++;
+        else if(scored < conceded) losses++;
         else draws++;
 
-        m.events.forEach(e => {
+        (match.events || []).forEach(event => {
+            if(event.type !== 'Meta') return;
 
-            if(
-                e.side === 'home'
-                &&
-                e.type === 'Meta'
-            ){
-                tries++;
-            }
-
+            if(event.side === 'home') triesScored++;
+            else if(event.side === 'away') triesConceded++;
         });
-
     });
 
     return {
-
-        matches,
-
+        matches: matches.length,
         wins,
-
         losses,
-
         draws,
 
-        tries,
+        pointsScored,
+        pointsConceded,
+        pointsDifference: pointsScored - pointsConceded,
 
-        points,
+        triesScored,
+        triesConceded,
+        triesDifference: triesScored - triesConceded,
 
-        winRate:
-            matches
-            ?
-            (
-                wins * 100 / matches
-            ).toFixed(1)
-            :
-            0
-
+        winRate: matches.length
+            ? (wins * 100 / matches.length).toFixed(1)
+            : 0
     };
 }
 
 function renderTopScorers(){
-
     const players = {};
 
     S.matches.forEach(m => {
-
         m.events.forEach(e => {
-
-            if(
-                e.side === 'home' &&
-                e.player
-            ){
+            if(e.side === 'home' && e.player){
                 players[e.player] =
-                    (players[e.player] || 0)
-                    +
+                    (players[e.player] || 0) +
                     (e.points || 0);
             }
-
         });
-
     });
 
     const rows = Object
@@ -477,87 +410,53 @@ function renderTopScorers(){
     const max = rows[0][1];
 
     return rows.map(r=>`
-
         <div class="rank-row">
-
-            <div class="rank-name">
-                ${r[0]}
-            </div>
-
+            <div class="rank-name">${r[0]}</div>
             <div class="rank-bar">
-
-                <div
-                    class="rank-fill"
-                    style="
-                      width:${(r[1]/max)*100}%
-                    ">
-                </div>
-
+                <div class="rank-fill" style="width:${(r[1]/max)*100}%"></div>
             </div>
-
-            <div class="rank-value">
-                ${r[1]}
-            </div>
-
+            <div class="rank-value">${r[1]}</div>
         </div>
-
     `).join('');
-
 }
-function renderPointsChart(){
 
+function renderPointsChart(){
     if(!S.matches.length){
         return '<p>Nessuna partita disponibile.</p>';
     }
 
-    const max =
-        Math.max(
-            ...S.matches.map(
-                m => m.score.home || 0
-            ),
-            1
-        );
+    const max = Math.max(
+        ...S.matches.map(m => m.score.home || 0),
+        1
+    );
 
     return `
         <div class="chart-bars">
-
             ${
                 S.matches
                 .slice()
                 .reverse()
-                .map((m,i)=>{
-
-                    let value =
-                        m.score.home || 0;
-
-                    let color =
+                .map(m=>{
+                    const value = m.score.home || 0;
+                    const color =
                         value > (m.score.away||0)
-                        ? '#16a34a'
-                        : value < (m.score.away||0)
-                            ? '#dc2626'
-                            : '#eab308';
+                            ? '#16a34a'
+                            : value < (m.score.away||0)
+                                ? '#dc2626'
+                                : '#eab308';
 
                     return `
                         <div class="bar-wrap">
-
                             <div
                                 class="bar"
-                                style="
-                                    background:${color};
-                                    height:${(value/max)*200}px;
-                                ">
+                                style="background:${color};height:${(value/max)*200}px">
                             </div>
-
-                            <small>
-                                ${value}
-                            </small>
-
+                            <small>${value}</small>
                         </div>
                     `;
                 })
                 .join('')
             }
-
         </div>
     `;
 }
@@ -565,15 +464,10 @@ function renderPointsChart(){
 function getDashboardPlayerStats(){
     return playerStats(S.matches);
 }
-function playerDisplayName(p, all){
 
+function playerDisplayName(p, all){
     const sameSurname =
-        all.filter(
-            x =>
-                norm(x.Cognome)
-                ===
-                norm(p.Cognome)
-        ).length;
+        all.filter(x => norm(x.Cognome) === norm(p.Cognome)).length;
 
     if(sameSurname > 1){
         return `${p.Nome} ${p.Cognome}`;
@@ -581,26 +475,21 @@ function playerDisplayName(p, all){
 
     return `${(p.Nome||'').charAt(0)}. ${p.Cognome}`;
 }
-function renderTopTries(){
 
+function renderTopTries(){
     const players =
         getDashboardPlayerStats()
         .filter(x => x.Mete > 0)
-        .sort(
-            (a,b)=>
-                b.Mete-a.Mete
-        )
+        .sort((a,b)=>b.Mete-a.Mete)
         .slice(0,10);
 
     if(!players.length){
         return '<p>Nessuna meta registrata.</p>';
     }
 
-    const max =
-        players[0].Mete;
+    const max = players[0].Mete;
 
     return `
-
         <table class="dashboard-table">
             <tr>
                 <th>Giocatore</th>
@@ -610,54 +499,35 @@ function renderTopTries(){
             ${
                 players.map(p=>`
                     <tr>
-                        <td>
-                            ${playerDisplayName(p,players)}
-                        </td>
+                        <td>${playerDisplayName(p,players)}</td>
                         <td>${p.Mete}</td>
                     </tr>
                 `).join('')
             }
-
         </table>
 
         ${
             players.map(p=>`
-
                 <div class="rank-row">
-
                     <div class="rank-name">
-
                         ${playerDisplayName(p,players)}
-
                     </div>
 
                     <div class="rank-bar">
-
-                        <div
-                            class="rank-fill"
-                            style="width:${
-                                (p.Mete/max)*100
-                            }%">
-                        </div>
-
+                        <div class="rank-fill" style="width:${(p.Mete/max)*100}%"></div>
                     </div>
 
-                    <div class="rank-value">
-                        ${p.Mete}
-                    </div>
-
+                    <div class="rank-value">${p.Mete}</div>
                 </div>
-
             `).join('')
         }
     `;
 }
-function renderKickers(){
 
+function renderKickers(){
     const players =
         getDashboardPlayerStats()
         .map(p=>{
-
             const tentati =
                 p.TrasformazioniTentate +
                 p.PunizioniTentate +
@@ -668,26 +538,20 @@ function renderKickers(){
                 p.PunizioniRiuscite +
                 p.DropRiusciti;
 
-            const sbagliati =
-                tentati - realizzati;
+            const sbagliati = tentati - realizzati;
 
             return {
                 ...p,
                 tentati,
                 realizzati,
                 sbagliati,
-                perc:
-                    tentati
-                    ? Math.round(
-                        realizzati*100/tentati
-                    )
+                perc: tentati
+                    ? Math.round(realizzati*100/tentati)
                     : 0
             };
         })
         .filter(p=>p.tentati>0)
-        .sort((a,b)=>
-            b.realizzati-a.realizzati
-        )
+        .sort((a,b)=>b.realizzati-a.realizzati)
         .slice(0,10);
 
     if(!players.length){
@@ -696,7 +560,6 @@ function renderKickers(){
 
     return `
         <table class="dashboard-table">
-
             <tr>
                 <th>Giocatore</th>
                 <th>T</th>
@@ -707,57 +570,31 @@ function renderKickers(){
 
             ${
                 players.map(p=>`
-
                     <tr>
-
-                        <td>
-                            ${playerDisplayName(p,players)}
-                        </td>
-
+                        <td>${playerDisplayName(p,players)}</td>
                         <td>${p.tentati}</td>
-
                         <td>${p.realizzati}</td>
-
                         <td>${p.sbagliati}</td>
-
                         <td>${p.perc}%</td>
-
                     </tr>
-
                 `).join('')
             }
-
         </table>
     `;
 }
-function renderDiscipline(){
 
+function renderDiscipline(){
     const players =
         getDashboardPlayerStats()
-        .filter(
-            p =>
-                p.Gialli > 0
-                ||
-                p.Rossi > 0
-        )
-        .sort(
-            (a,b)=>
-                (b.Gialli+b.Rossi)
-                -
-                (a.Gialli+a.Rossi)
-        );
+        .filter(p => p.Gialli > 0 || p.Rossi > 0)
+        .sort((a,b)=>(b.Gialli+b.Rossi)-(a.Gialli+a.Rossi));
 
     if(!players.length){
-        return `
-            <p>
-                ✅ Nessun cartellino registrato
-            </p>
-        `;
+        return '<p>✅ Nessun cartellino registrato</p>';
     }
 
     return `
         <table class="dashboard-table">
-
             <tr>
                 <th>Giocatore</th>
                 <th>Gialli</th>
@@ -766,91 +603,54 @@ function renderDiscipline(){
 
             ${
                 players.map(p=>`
-
                     <tr>
-
-                        <td>
-                            ${playerDisplayName(p,players)}
-                        </td>
-
+                        <td>${playerDisplayName(p,players)}</td>
                         <td>${p.Gialli}</td>
-
                         <td>${p.Rossi}</td>
-
                     </tr>
-
                 `).join('')
             }
-
         </table>
     `;
 }
+
 async function loadVersion(){
-
     try{
-
         const response = await fetch(
             'version.json?t=' + Date.now(),
-            {
-                cache:'no-store'
-            }
+            {cache:'no-store'}
         );
 
         const data = await response.json();
+        const version = data.version || '?';
 
-        const version =
-            data.version || '?';
+        document.title = 'Rugby Match Manager PRO v' + version;
 
-        document.title =
-            'Rugby Match Manager PRO v' +
-            version;
-
-        const appVersion =
-            document.getElementById(
-                'appVersion'
-            );
+        const appVersion = document.getElementById('appVersion');
 
         if(appVersion){
-
-            appVersion.textContent =
-                ' v' + version;
-
+            appVersion.textContent = ' v' + version;
         }
 
         return version;
-
     }catch(err){
-
-        console.error(
-            'Errore lettura versione',
-            err
-        );
-
+        console.error('Errore lettura versione', err);
         return null;
-
     }
-
 }
 
 async function checkVersion(){
-
     try{
-
         const response = await fetch(
             'version.json?t=' + Date.now(),
-            {
-                cache:'no-store'
-            }
+            {cache:'no-store'}
         );
 
-        const remote =
-            await response.json();
+        const remote = await response.json();
 
         const currentVersion =
             document
-            .getElementById(
-                'appVersion'
-            )
+            .getElementById('appVersion')
             ?.textContent
             ?.replace('v','')
             ?.trim();
@@ -860,84 +660,42 @@ async function checkVersion(){
             currentVersion &&
             remote.version !== currentVersion
         ){
-
             const ok = confirm(
                 `Nuova versione disponibile (${remote.version}).\n\nAggiornare adesso?`
             );
 
-            if(!ok){
-                return;
-            }
+            if(!ok) return;
 
             if('serviceWorker' in navigator){
-
                 const regs =
-                    await navigator
-                    .serviceWorker
-                    .getRegistrations();
+                    await navigator.serviceWorker.getRegistrations();
 
                 for(const reg of regs){
-
                     await reg.unregister();
-
                 }
 
-                const keys =
-                    await caches.keys();
+                const keys = await caches.keys();
 
                 await Promise.all(
-                    keys.map(
-                        k => caches.delete(k)
-                    )
+                    keys.map(k => caches.delete(k))
                 );
-
             }
 
             location.reload();
-
         }
-
     }catch(err){
-
-        console.log(
-            'Controllo aggiornamenti non disponibile'
-        );
-
+        console.log('Controllo aggiornamenti non disponibile');
     }
-
 }
 
-window.addEventListener(
-    'load',
-    async () => {
+window.addEventListener('load', async () => {
+    await loadVersion();
 
-        await loadVersion();
-
-        if(
-            'serviceWorker'
-            in navigator
-        ){
-
-            await navigator
-                .serviceWorker
-                .register(
-                    'service-worker.js'
-                );
-
-        }
-
-        setInterval(
-            checkVersion,
-            30000
-        );
-
+    if('serviceWorker' in navigator){
+        await navigator.serviceWorker.register('service-worker.js');
     }
-);
 
-render();
-
-
-
-
+    setInterval(checkVersion, 30000);
+});
 
 render();
